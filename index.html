@@ -1,0 +1,1552 @@
+<!DOCTYPE html>
+<html lang="lv">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0d1219">
+<title>Duraks — Tiešsaistes kāršu spēle</title>
+<style>
+:root{
+  --bg:#0d1219;
+  --ink:#f2f5f9;
+  --acc:#ff7a1a;
+  --cy:#2ee6ff;
+  --felt-dark:#0c351e;
+  --felt-light:#175734;
+  --card-w:76px;
+  --card-h:110px;
+  color-scheme:dark;
+  box-sizing:border-box;
+}
+@media (min-width:640px){
+  :root{--card-w:90px;--card-h:130px}
+}
+*{box-sizing:inherit;user-select:none;-webkit-tap-highlight-color:transparent}
+html,body{
+  height:100%;margin:0;overflow:hidden;
+  background:radial-gradient(circle at center,var(--felt-light) 0%,var(--felt-dark) 100%);
+  color:var(--ink);
+  font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;
+}
+body::before{
+  content:'';position:fixed;inset:0;pointer-events:none;
+  background-image:radial-gradient(rgba(255,255,255,.035) 1px,transparent 0);
+  background-size:16px 16px;
+}
+
+/* ---------- HUD & SPĒLES GALDS ---------- */
+#table-wrap{
+  position:fixed;inset:0;
+  padding:calc(10px + env(safe-area-inset-top,0px)) 12px calc(12px + env(safe-area-inset-bottom,0px));
+  display:flex;flex-direction:column;justify-content:space-between;
+  max-width:1180px;margin:0 auto;
+}
+#top-bar{
+  display:flex;align-items:center;justify-content:space-between;gap:8px;
+  background:rgba(10,14,22,.55);backdrop-filter:blur(6px);
+  border:1px solid rgba(255,255,255,.12);border-radius:12px;
+  padding:8px 12px;z-index:3;
+}
+.brand{display:flex;align-items:center;gap:8px}
+.brand b{font-size:18px;font-weight:900;letter-spacing:-.3px}
+.brand small{display:block;font-size:11px;opacity:.75}
+.top-pills{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.pill{
+  font-size:12px;font-weight:700;padding:5px 10px;border-radius:8px;
+  background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.12);
+}
+.pill.acc{border-color:rgba(255,122,26,.5);color:#ffd1a8}
+.top-btn{
+  font-size:12px;font-weight:700;padding:6px 11px;border-radius:8px;
+  border:1px solid #3a4660;background:#18202f;color:var(--ink);cursor:pointer;
+}
+.top-btn:hover{border-color:var(--acc)}
+
+/* Pretinieku zona (augšā) */
+#opponents-row{
+  display:flex;justify-content:center;align-items:flex-start;
+  gap:14px;flex-wrap:wrap;min-height:92px;padding-top:4px;z-index:2;
+}
+.opp-box{
+  display:flex;flex-direction:column;align-items:center;gap:4px;
+  background:rgba(10,14,22,.42);border:1px solid rgba(255,255,255,.1);
+  border-radius:12px;padding:6px 12px;transition:border-color .2s,box-shadow .2s;
+}
+.opp-box.active-turn{
+  border-color:var(--acc);box-shadow:0 0 0 2px rgba(255,122,26,.25);
+}
+.opp-box.out-player{opacity:.45}
+.opp-head{display:flex;align-items:center;gap:6px;font-size:12px;font-weight:700}
+.opp-head i{display:inline-block;width:9px;height:9px;border-radius:2px}
+.opp-role{font-size:11px;padding:1px 6px;border-radius:5px;background:rgba(255,255,255,.12)}
+.opp-cards{display:flex;justify-content:center;padding:2px 4px}
+.opp-cards .mini-back{
+  width:28px;height:40px;border-radius:5px;margin-left:-14px;
+  border:1.5px solid rgba(255,255,255,.7);
+  box-shadow:0 2px 5px rgba(0,0,0,.45);
+}
+.opp-cards .mini-back:first-child{margin-left:0}
+
+/* Vidējā zona: Kava + Galds + Bīto */
+#center-arena{
+  flex:1;display:flex;align-items:center;justify-content:space-between;
+  gap:10px;min-height:0;padding:4px 0;
+}
+.side-pile{
+  display:flex;flex-direction:column;align-items:center;justify-content:center;
+  gap:6px;min-width:96px;
+}
+@media (min-width:640px){.side-pile{min-width:130px}}
+.pile-lbl{font-size:11px;font-weight:800;text-transform:uppercase;letter-spacing:.06em;opacity:.8}
+
+#deck-zone{
+  position:relative;width:calc(var(--card-w) + 26px);height:calc(var(--card-h) + 10px);
+  display:flex;align-items:center;justify-content:center;
+}
+#trump-under{
+  position:absolute;transform:rotate(90deg) translateY(-18px);
+  transform-origin:center center;z-index:1;
+}
+#deck-top{
+  position:relative;z-index:2;
+  display:flex;align-items:center;justify-content:center;
+}
+#deck-cnt{
+  background:rgba(13,18,25,.88);color:#fff;font-weight:900;font-size:15px;
+  padding:4px 10px;border-radius:999px;border:1px solid rgba(255,255,255,.25);
+  z-index:2;
+}
+#trump-empty-mark{
+  width:56px;height:56px;border-radius:50%;
+  border:2px dashed rgba(255,255,255,.25);
+  display:none;align-items:center;justify-content:center;
+  font-size:28px;font-weight:900;opacity:.75;
+}
+
+/* Galda centrs */
+#board-center{
+  flex:1;height:100%;max-height:310px;
+  background:rgba(10,14,22,.28);border:1px solid rgba(255,255,255,.1);
+  border-radius:18px;padding:10px;
+  display:flex;flex-direction:column;align-items:center;justify-content:space-between;
+  position:relative;
+}
+#status-pill{
+  padding:6px 14px;border-radius:999px;
+  background:rgba(13,18,25,.85);border:1px solid rgba(255,122,26,.45);
+  font-size:13px;font-weight:800;text-align:center;color:#fff;
+  box-shadow:0 3px 10px rgba(0,0,0,.35);
+}
+#table-cards{
+  flex:1;width:100%;display:flex;flex-wrap:wrap;
+  align-items:center;justify-content:center;gap:12px 18px;
+  overflow-y:auto;padding:6px;
+}
+.pair-slot{
+  position:relative;
+  width:calc(var(--card-w) + 14px);
+  height:calc(var(--card-h) + 14px);
+  animation:popIn .2s ease-out;
+}
+.pair-slot .atk-c{position:absolute;top:0;left:0;z-index:2}
+.pair-slot .def-c{
+  position:absolute;top:14px;left:14px;z-index:3;
+  transform:rotate(6deg);box-shadow:-2px 5px 12px rgba(0,0,0,.5);
+  animation:popIn .18s ease-out;
+}
+.pair-slot.targetable .atk-c{
+  box-shadow:0 0 0 3px var(--cy),0 8px 18px rgba(0,0,0,.5);cursor:pointer;
+}
+@keyframes popIn{
+  from{opacity:0;transform:scale(1.14) translateY(-10px)}
+  to{opacity:1;transform:scale(1) translateY(0)}
+}
+
+#action-bar{
+  display:flex;align-items:center;justify-content:center;gap:10px;min-height:40px;flex-wrap:wrap;
+}
+.act-btn{
+  font-size:14px;font-weight:800;padding:9px 20px;border:0;border-radius:8px;cursor:pointer;
+  transition:transform .12s,opacity .15s;box-shadow:0 3px 10px rgba(0,0,0,.35);
+}
+.act-btn:active{transform:translateY(2px)}
+.act-btn.bito{background:#22c55e;color:#08150d}
+.act-btn.take{background:#ef4444;color:#fff}
+.act-btn.pass-def{background:var(--cy);color:#09151d}
+
+/* Bīto kaudzīte */
+#discard-box{
+  width:64px;height:90px;border-radius:10px;
+  border:2px dashed rgba(255,255,255,.18);
+  display:flex;align-items:center;justify-content:center;
+  font-size:12px;font-weight:800;opacity:.65;text-align:center;padding:4px;
+}
+
+/* Spēlētāja roka (apakšā) */
+#player-area{
+  display:flex;flex-direction:column;align-items:center;gap:6px;z-index:3;
+}
+#player-meta{
+  display:flex;align-items:center;gap:8px;flex-wrap:wrap;justify-content:center;
+  font-size:12px;font-weight:700;
+}
+#hand-fan{
+  width:100%;display:flex;align-items:flex-end;justify-content:center;
+  padding:18px 8px 4px;overflow-x:auto;min-height:calc(var(--card-h) + 26px);
+}
+#hand-fan .card{
+  margin-left:-16px;flex-shrink:0;
+}
+#hand-fan .card:first-child{margin-left:0}
+@media (min-width:640px){
+  #hand-fan .card{margin-left:-10px}
+}
+
+/* Kārts dizains */
+.card{
+  width:var(--card-w);height:var(--card-h);
+  border-radius:9px;background:#ffffff;color:#111827;
+  box-shadow:0 4px 10px rgba(0,0,0,.4),inset 0 0 0 1px rgba(0,0,0,.1);
+  display:flex;flex-direction:column;justify-content:space-between;
+  padding:5px 6px;position:relative;
+  transition:transform .18s cubic-bezier(.2,.8,.2,1),box-shadow .18s ease,opacity .18s;
+}
+.card.red{color:#dc2626}
+.card.trump-card{box-shadow:0 4px 10px rgba(0,0,0,.4),0 0 0 2px #f59e0b}
+.card.playable{cursor:pointer}
+.card.playable:hover{
+  transform:translateY(-16px) scale(1.04)!important;
+  box-shadow:0 12px 22px rgba(0,0,0,.5),0 0 0 2px var(--acc);
+  z-index:20;
+}
+.card.selected{
+  transform:translateY(-20px) scale(1.05)!important;
+  box-shadow:0 14px 24px rgba(46,230,255,.35),0 0 0 3px var(--cy);
+  z-index:25;
+}
+.card.dimmed{opacity:.76;cursor:not-allowed}
+.c-corner{display:flex;flex-direction:column;align-items:flex-start;line-height:1;font-weight:900;font-size:14px}
+.c-corner.bot{align-self:flex-end;transform:rotate(180deg)}
+.c-mid{align-self:center;font-size:26px;line-height:1}
+@media (min-width:640px){
+  .c-corner{font-size:16px}
+  .c-mid{font-size:32px}
+}
+
+/* Kārts krekla krāsas */
+.back-blue{background:linear-gradient(135deg,#1d4ed8,#1e3a8a);border:2px solid #e2e8f0}
+.back-red{background:linear-gradient(135deg,#dc2626,#7f1d1d);border:2px solid #fde68a}
+.back-emerald{background:linear-gradient(135deg,#059669,#064e3b);border:2px solid #d1fae5}
+.back-purple{background:linear-gradient(135deg,#7c3aed,#3b0764);border:2px solid #ede9fe}
+.card-back{
+  position:relative;overflow:hidden;
+}
+.card-back::after{
+  content:'';position:absolute;inset:4px;border-radius:5px;
+  border:1px dashed rgba(255,255,255,.45);
+  background-image:repeating-linear-gradient(45deg,rgba(255,255,255,.08) 0 4px,transparent 4px 8px);
+}
+
+/* Toast paziņojums */
+#toast{
+  position:fixed;left:50%;transform:translateX(-50%);
+  top:calc(66px + env(safe-area-inset-top,0px));
+  padding:7px 16px;border-radius:20px;
+  background:rgba(10,14,22,.9);border:1px solid var(--cy);
+  font-size:13px;font-weight:800;display:none;pointer-events:none;z-index:15;
+}
+
+/* ---------- OVERLAY & LOBIJS (PĒC PARAUGA index (9).html) ---------- */
+#ov{
+  position:fixed;inset:0;display:flex;padding:20px;
+  background:rgba(10,14,22,.84);backdrop-filter:blur(6px);
+  overflow:auto;z-index:20;
+}
+.pn{
+  display:none;flex-direction:column;align-items:center;gap:14px;
+  text-align:center;max-width:440px;width:100%;margin:auto;
+}
+.pn.on{display:flex}
+h1{margin:0;font-size:clamp(30px,8vw,50px);font-weight:900;letter-spacing:-.5px}
+p{margin:0;font-size:15px;line-height:1.5;opacity:.9}
+input[type=text]{
+  width:100%;box-sizing:border-box;padding:12px 14px;font-size:18px;
+  border-radius:8px;border:1px solid #3a4660;background:#18202f;color:var(--ink);
+  user-select:text;
+}
+input:focus-visible,button:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+.big{
+  font-size:19px;font-weight:800;padding:13px 32px;border:0;border-radius:8px;
+  background:var(--acc);color:#101010;cursor:pointer;width:100%;max-width:300px;
+}
+.big:hover{filter:brightness(1.07)}
+.mini{
+  font-size:14px;font-weight:700;padding:9px 14px;border-radius:8px;
+  border:1px solid #3a4660;background:#18202f;color:var(--ink);cursor:pointer;
+}
+.mini.sel{border-color:var(--acc);background:#2a2013;color:#ffd7a8}
+.row{display:flex;gap:8px;flex-wrap:wrap;justify-content:center;width:100%}
+.sec{width:100%;display:flex;flex-direction:column;gap:8px}
+.sec>b{font-size:12px;opacity:.8;text-transform:uppercase;letter-spacing:.07em}
+ol,ul{margin:0;padding:0;list-style:none;width:100%;text-align:left}
+li{
+  display:flex;justify-content:space-between;align-items:center;gap:10px;
+  padding:9px 12px;margin-bottom:5px;border-radius:6px;
+  background:rgba(255,255,255,.08);font-weight:600;
+}
+li i{display:inline-block;width:11px;height:11px;margin-right:8px;border-radius:2px}
+
+/* 4 kāršu krekla / spēlētāja krāsas izvēles režģis (kā .car paraugā) */
+#backs{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;width:100%}
+.car{
+  border:2px solid #2b3549;background:#151c28;border-radius:10px;
+  padding:8px 6px;cursor:pointer;display:flex;flex-direction:column;align-items:center;gap:6px;
+}
+.car.sel{border-color:var(--acc);background:#20293a}
+.car span{font-size:11px;font-weight:700;line-height:1.2}
+.car em{
+  display:block;width:28px;height:38px;border-radius:5px;font-style:normal;
+  box-shadow:0 2px 6px rgba(0,0,0,.45);
+}
+.stats{
+  font-size:14px;line-height:1.65;text-align:left;width:100%;
+  background:rgba(255,255,255,.07);padding:12px 14px;border-radius:8px;
+}
+</style>
+</head>
+<body>
+
+<div id="toast"></div>
+
+<!-- GALVENAIS SPĒLES GALDS -->
+<div id="table-wrap">
+  <header id="top-bar">
+    <div class="brand">
+      <div>
+        <b>♠ DURAKS</b>
+        <small id="hdr-sub">36 kārtis • Tiešsaiste</small>
+      </div>
+    </div>
+    <div class="top-pills">
+      <span class="pill acc" id="hdr-variant">Klasiskais</span>
+      <span class="pill" id="hdr-room">Istaba: —</span>
+      <span class="pill" id="hdr-trump">Trumpis: —</span>
+    </div>
+    <div style="display:flex;gap:6px">
+      <button id="btn-sort" class="top-btn" title="Sakārtot kārtis">Kārtot</button>
+      <button id="btn-rules" class="top-btn">Noteikumi</button>
+      <button id="btn-menu" class="top-btn">Izvēlne</button>
+    </div>
+  </header>
+
+  <!-- Pretinieku saraksts augšā -->
+  <section id="opponents-row"></section>
+
+  <!-- Vidus: Kava, Spēles laukums un Bīto -->
+  <main id="center-arena">
+    <div class="side-pile">
+      <span class="pile-lbl">Kava un Trumpis</span>
+      <div id="deck-zone">
+        <div id="trump-under"></div>
+        <div id="deck-top" class="card card-back back-blue">
+          <span id="deck-cnt">24</span>
+        </div>
+        <div id="trump-empty-mark">♠</div>
+      </div>
+    </div>
+
+    <div id="board-center">
+      <div id="status-pill">Pievienojies istabai, lai sāktu spēli</div>
+      <div id="table-cards"></div>
+      <div id="action-bar"></div>
+    </div>
+
+    <div class="side-pile">
+      <span class="pile-lbl">Bīto</span>
+      <div id="discard-box">0 kārtis</div>
+    </div>
+  </main>
+
+  <!-- Spēlētāja kārtis apakšā -->
+  <section id="player-area">
+    <div id="player-meta">
+      <span id="my-badge">Tavas kārtis (0)</span>
+      <span id="my-role-pill" class="pill" style="display:none"></span>
+    </div>
+    <div id="hand-fan"></div>
+  </section>
+</div>
+
+<!-- OVERLAY PANEĻI (LOBIJS PĒC PARAUGA) -->
+<div id="ov">
+  <!-- 1. SĀKUMA IZVĒLNE (#p-join) -->
+  <div class="pn on" id="p-join">
+    <h1>Duraks Online</h1>
+    <p>Izvēlies spēles variantu un kāršu kreklu. Spēlē kopā ar draugiem istabā (2–4 spēlētāji) vai trenējies pret datoru.</p>
+
+    <div class="sec">
+      <b>Spēles variants</b>
+      <div class="row" id="variants"></div>
+    </div>
+
+    <div class="sec">
+      <b>Pretinieku līmenis (pret datoru)</b>
+      <div class="row" id="diffs"></div>
+    </div>
+
+    <div class="sec">
+      <b>Kāršu kreklis un krāsa</b>
+      <div id="backs"></div>
+    </div>
+
+    <input id="nm" type="text" maxlength="14" placeholder="Tavs vārds" autocomplete="off">
+    <input id="rm" type="text" maxlength="20" placeholder="Istabas nosaukums" value="galds" autocomplete="off">
+    <button id="jn" class="big">Pievienoties</button>
+    <p id="err" style="color:#ffb36b;font-size:13px"></p>
+    <p style="font-size:13px;opacity:.75">Spēlē ar 36 kārtīm. Uzbrūc, atsit kārtis vai pārmet, un nepaliec pēdējais ar kārtīm rokās!</p>
+  </div>
+
+  <!-- 2. STARTA RINDA / LOBIJS (#p-lobby) -->
+  <div class="pn" id="p-lobby">
+    <h1>Starta rinda</h1>
+    <p id="rn"></p>
+    <p id="cn">○ Savienojas ar serveri...</p>
+    <p id="rec" style="color:#8fe3ff;font-size:13px"></p>
+    <ul id="pl"></ul>
+    <button id="st" class="big">Sākt spēli</button>
+    <button id="chg" class="mini">Atpakaļ uz iestatījumiem</button>
+  </div>
+
+  <!-- 3. NOTEIKUMI (#p-rules) -->
+  <div class="pn" id="p-rules">
+    <h1>Noteikumi</h1>
+    <div class="stats">
+      <b>Mērķis:</b> Pirmajam atbrīvoties no visām kārtīm, kad kava ir tukša. Pēdējais spēlētājs ar kārtīm paliek «durakos».<br><br>
+      <b>Trumpis:</b> Zem kavas atklātā kārts nosaka trumpi. Trumpis sit jebkuru citu mastu, bet augstāks trumpis sit zemāku.<br><br>
+      <b>Uzbrukums un piemešana:</b> Var uzbrukt ar jebkuru kārti un piemest kārtis, kuru vērtība sakrīt ar kādu no uz galda esošajām kārtīm (maksimums 6 kārtis gājienā, un ne vairāk, cik aizstāvim rokās).<br><br>
+      <b>Pārmetamais duraks:</b> Ja izvēlēts šis variants un aizstāvis vēl nav sācis sist, viņš var uzlikt tādas pašas vērtības kārti un pārmest uzbrukumu nākamajam spēlētājam (ja tam pietiek kāršu).
+    </div>
+    <button id="cls-rules" class="big">Sapratu</button>
+  </div>
+
+  <!-- 4. REZULTĀTI (#p-res) -->
+  <div class="pn" id="p-res">
+    <h1 id="res-title">Rezultāti</h1>
+    <ol id="rs"></ol>
+    <p class="stats" id="rst2"></p>
+    <button id="again" class="big">Spēlēt vēlreiz</button>
+    <button id="rmenu" class="mini">Uz izvēlni</button>
+  </div>
+</div>
+
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-database-compat.js"></script>
+<script>
+(function(){
+const $=id=>document.getElementById(id);
+const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const ls={
+  g(k,d){try{const v=localStorage.getItem(k);return v==null?d:v}catch(e){return d}},
+  s(k,v){try{localStorage.setItem(k,v)}catch(e){}}
+};
+
+// ---------- KONSTANTES ----------
+const DB_URL='https://chat-f5a23-default-rtdb.europe-west1.firebasedatabase.app/';
+const SUITS=[
+  {id:'spades',sym:'♠',name:'Pīķis',red:false},
+  {id:'clubs',sym:'♣',name:'Krusts',red:false},
+  {id:'hearts',sym:'♥',name:'Ercens',red:true},
+  {id:'diamonds',sym:'♦',name:'Kāravs',red:true}
+];
+const RANKS=[
+  {v:6,l:'6'},{v:7,l:'7'},{v:8,l:'8'},{v:9,l:'9'},
+  {v:10,l:'10'},{v:11,l:'J'},{v:12,l:'Q'},{v:13,l:'K'},{v:14,l:'A'}
+];
+const BACKS=[
+  {id:'blue',n:'Zils',col:'#2a9df4',cls:'back-blue'},
+  {id:'red',n:'Sarkans',col:'#e63946',cls:'back-red'},
+  {id:'emerald',n:'Zaļš',col:'#10b981',cls:'back-emerald'},
+  {id:'purple',n:'Violets',col:'#8b5cf6',cls:'back-purple'}
+];
+const VARIANTS=[
+  ['classic','Klasiskais (uzmetamais)'],
+  ['pass','Pārmetamais duraks']
+];
+const DIFFS=[
+  ['easy','Viegli'],
+  ['normal','Normāli'],
+  ['hard','Grūti']
+];
+
+// ---------- IESTATĪJUMI NO LOCALSTORAGE ----------
+let selVariant=VARIANTS.some(v=>v[0]===ls.g('dur_var','classic'))?ls.g('dur_var','classic'):'classic';
+let selDiff=DIFFS.some(d=>d[0]===ls.g('dur_diff','normal'))?ls.g('dur_diff','normal'):'normal';
+const savedBackIdx=parseInt(ls.g('dur_back','0'),10);
+let selBack=BACKS[Number.isFinite(savedBackIdx)&&savedBackIdx>=0&&savedBackIdx<BACKS.length?savedBackIdx:0];
+$('nm').value=ls.g('dur_name','');
+$('rm').value=ls.g('dur_room','galds');
+
+let winsCount=parseInt(ls.g('dur_wins','0'),10)||0;
+let gamesCount=parseInt(ls.g('dur_games','0'),10)||0;
+
+// ---------- PANEĻU UN TOAST PĀRVALDĪBA ----------
+let toastTimer=0;
+function toast(msg,ms=2200){
+  const el=$('toast');
+  el.textContent=msg;
+  el.style.display='block';
+  clearTimeout(toastTimer);
+  toastTimer=setTimeout(()=>{el.style.display='none'},ms);
+}
+
+function showPanel(id){
+  document.querySelectorAll('.pn').forEach(p=>p.classList.toggle('on',p.id===id));
+  $('ov').style.display=id?'flex':'none';
+}
+
+function buildOptionRow(id,items,cur,onSelect){
+  const box=$(id);
+  box.innerHTML='';
+  items.forEach(([val,label])=>{
+    const b=document.createElement('button');
+    b.type='button';
+    b.className='mini'+(String(val)===String(cur)?' sel':'');
+    b.textContent=label;
+    b.addEventListener('click',()=>{
+      [...box.children].forEach(c=>c.classList.remove('sel'));
+      b.classList.add('sel');
+      onSelect(String(val));
+    });
+    box.appendChild(b);
+  });
+}
+
+buildOptionRow('variants',VARIANTS,selVariant,v=>{selVariant=v;ls.s('dur_var',v)});
+buildOptionRow('diffs',DIFFS,selDiff,v=>{selDiff=v;ls.s('dur_diff',v)});
+
+const backsBox=$('backs');
+BACKS.forEach((b,idx)=>{
+  const item=document.createElement('div');
+  item.className='car'+(b===selBack?' sel':'');
+  item.innerHTML=`<em class="card-back ${b.cls}"></em><span>${b.n}</span>`;
+  item.addEventListener('click',()=>{
+    selBack=b;
+    ls.s('dur_back',String(idx));
+    [...backsBox.children].forEach((el,j)=>el.classList.toggle('sel',j===idx));
+  });
+  backsBox.appendChild(item);
+});
+
+// ---------- FIREBASE UN LOBIJA STĀVOKLIS ----------
+let db=null,R=null,meRef=null,myId=null,off=0;
+let pushI=0,botTimer=0;
+let myName='',roomName='';
+let players={}; // { id: { n, c, b, t } }
+let order=[];   // sakārtots aktīvo spēlētāju ID saraksts
+let game=null;  // sinhronais spēles stāvoklis
+let selectedHandIdx=null;
+let sortBySuitOnly=false;
+let prevPanelBeforeRules='p-join';
+let resultRecordedForGameId=null;
+
+const sNow=()=>Date.now()+off;
+
+function leaveRoom(){
+  clearInterval(pushI);
+  clearTimeout(botTimer);
+  try{
+    if(R){
+      R.child('players').off();
+      R.child('game').off();
+    }
+    if(db){
+      db.ref('.info/connected').off();
+      db.ref('.info/serverTimeOffset').off();
+    }
+    if(meRef)meRef.remove();
+  }catch(e){}
+  R=null;meRef=null;players={};order=[];myId=null;game=null;
+}
+
+async function joinRoom(){
+  leaveRoom();
+  myName=($('nm').value.trim()||('Spēlētājs'+(Math.random()*90+10|0))).slice(0,14);
+  roomName=($('rm').value.trim().toLowerCase().replace(/[^a-z0-9_-]/g,'')||'galds').slice(0,20);
+  ls.s('dur_name',myName);
+  ls.s('dur_room',roomName);
+  $('err').textContent='';
+
+  let ok=true;
+  try{
+    if(!firebase.apps.length)firebase.initializeApp({databaseURL:DB_URL});
+    db=firebase.database();
+    db.ref('.info/serverTimeOffset').on('value',s=>{off=s.val()||0});
+    db.ref('.info/connected').on('value',s=>{
+      $('cn').textContent=s.val()?'● Savienots ar serveri':'○ Nav savienojuma';
+      $('cn').style.color=s.val()?'#6ee7b7':'#fca5a5';
+    });
+
+    R=db.ref('rooms/'+roomName);
+    meRef=R.child('players').push();
+    myId=meRef.key;
+    meRef.onDisconnect().remove();
+
+    R.child('players').on('value',s=>onPlayersSnapshot(s.val()||{}),()=>{
+      $('cn').textContent='○ Piekļuve liegta: pārbaudi Firebase Rules';
+    });
+
+    R.child('game').on('value',s=>{
+      const g=s.val();
+      if(g)onGameSnapshot(g);
+    });
+  }catch(e){
+    ok=false;
+    R=null;meRef=null;
+    myId='local_'+Math.random().toString(36).slice(2,8);
+    players[myId]={n:myName,c:selBack.col,b:selBack.cls,t:Date.now()};
+    order=[myId];
+    $('err').textContent='Firebase nav pieejams — spēlēsi lokāli pret datoru.';
+  }
+
+  $('rn').textContent=ok
+    ?`Istaba: ${roomName} (2–4 spēlētāji). Ja esi viens, spēlēsi pret gudru datoru.`
+    :'Lokālais režīms pret datoru.';
+  $('rec').textContent=gamesCount>0
+    ?`Tava statistika: ${winsCount} uzvaras no ${gamesCount} spēlēm`
+    :'';
+
+  showPanel('p-lobby');
+  renderLobby();
+  pushHeartbeat();
+  pushI=setInterval(pushHeartbeat,2500);
+}
+
+function pushHeartbeat(){
+  if(!meRef)return;
+  meRef.set({
+    n:myName,
+    c:selBack.col,
+    b:selBack.cls,
+    v:selVariant,
+    t:sNow()
+  }).catch(()=>{});
+}
+
+function onPlayersSnapshot(raw){
+  const active={};
+  const ids=[];
+  const now=sNow();
+  for(const k in raw){
+    const p=raw[k];
+    if(!p||!p.n)continue;
+    if(k!==myId && now-(+p.t||0)>15000)continue;
+    active[k]={
+      n:String(p.n).slice(0,14),
+      c:p.c||'#2a9df4',
+      b:p.b||'back-blue',
+      v:p.v||'classic'
+    };
+    ids.push(k);
+  }
+  ids.sort();
+  players=active;
+  order=ids;
+  renderLobby();
+}
+
+function renderLobby(){
+  const list=[];
+  if(myId){
+    list.push({label:`(tu) ${myName}`,col:selBack.col});
+  }
+  order.forEach(id=>{
+    if(id!==myId && players[id]){
+      list.push({label:players[id].n,col:players[id].c});
+    }
+  });
+  const total=list.length;
+  const note=total===1
+    ?'<li style="opacity:.75"><span><i style="background:#94a3b8"></i>Dators (pievienosies automātiski)</span><span>🤖</span></li>'
+    :'';
+  $('pl').innerHTML=list.map(item=>
+    `<li><span><i style="background:${esc(item.col)}"></i>${esc(item.label)}</span></li>`
+  ).join('')+note;
+}
+
+// ---------- KĀRŠU UN NOTEIKUMU LOĢIKA ----------
+function createShuffledDeck(){
+  const d=[];
+  for(const s of SUITS){
+    for(const r of RANKS){
+      d.push({
+        id:`${r.l}_${s.id}`,
+        suit:s.id,
+        sym:s.sym,
+        red:s.red,
+        v:r.v,
+        l:r.l
+      });
+    }
+  }
+  for(let i=d.length-1;i>0;i--){
+    const j=Math.floor(Math.random()*(i+1));
+    [d[i],d[j]]=[d[j],d[i]];
+  }
+  return d;
+}
+
+function isTrump(card,trumpSuitId){
+  return card && trumpSuitId && card.suit===trumpSuitId;
+}
+
+function canBeat(atkCard,defCard,trumpSuitId){
+  if(!atkCard||!defCard)return false;
+  if(atkCard.suit===defCard.suit)return defCard.v>atkCard.v;
+  if(isTrump(defCard,trumpSuitId)&&!isTrump(atkCard,trumpSuitId))return true;
+  return false;
+}
+
+function getNextActivePlayerId(g,fromId){
+  const list=g.seatOrder||[];
+  const len=list.length;
+  if(len===0)return null;
+  const startIdx=list.indexOf(fromId);
+  for(let step=1;step<=len;step++){
+    const cand=list[(startIdx+step)%len];
+    if((g.hands[cand]||[]).length>0 || (g.deck||[]).length>0){
+      return cand;
+    }
+  }
+  return list[(startIdx+1)%len];
+}
+
+function getUndefendedPairs(table){
+  return (table||[]).filter(p=>!p.defense);
+}
+
+function getTableValues(table){
+  const vals=new Set();
+  (table||[]).forEach(p=>{
+    if(p.attack)vals.add(p.attack.v);
+    if(p.defense)vals.add(p.defense.v);
+  });
+  return vals;
+}
+
+function canThrowInCard(g,card){
+  const table=g.table||[];
+  const defHand=g.hands[g.defender]||[];
+  if(table.length>=6)return false;
+  if(getUndefendedPairs(table).length>=defHand.length)return false;
+  if(table.length===0)return true;
+  return getTableValues(table).has(card.v);
+}
+
+// Pārmetamā duraka pārbaude
+function canPassAttackCard(g,card){
+  if(g.variant!=='pass')return false;
+  const table=g.table||[];
+  if(table.length===0)return false;
+  // Drīkst pārmest tikai tad, ja neviena kārts vēl nav nosista
+  if(table.some(p=>p.defense))return false;
+  // Visām kārtīm uz galda jābūt tādas pašas vērtības
+  if(table[0].attack.v!==card.v)return false;
+  // Nākamajam spēlētājam (jaunajam aizstāvim) jāpietiek kāršu, lai uzņemtu visu kopu
+  const nextDef=getNextActivePlayerId(g,g.defender);
+  if(!nextDef || nextDef===g.defender)return false;
+  const nextHandCount=(g.hands[nextDef]||[]).length;
+  return nextHandCount >= table.length + 1;
+}
+
+function sortCards(cards,trumpSuitId){
+  return [...cards].sort((a,b)=>{
+    if(!sortBySuitOnly){
+      const at=isTrump(a,trumpSuitId)?1:0;
+      const bt=isTrump(b,trumpSuitId)?1:0;
+      if(at!==bt)return at-bt;
+    }
+    if(a.suit!==b.suit)return a.suit.localeCompare(b.suit);
+    return a.v-b.v;
+  });
+}
+
+// ---------- SPĒLES SĀKŠANA UN SINHRONIZĀCIJA ----------
+function startGame(){
+  const activeSeats=order.slice(0,4);
+  if(!activeSeats.includes(myId))activeSeats.unshift(myId);
+
+  const seatOrder=[...activeSeats];
+  const meta={};
+  seatOrder.forEach(id=>{
+    const p=players[id]||{n:myName,c:selBack.col,b:selBack.cls};
+    meta[id]={n:p.n,c:p.c,b:p.b,bot:false};
+  });
+
+  // Ja istabā ir tikai 1 spēlētājs, pievienojam gudru datoru
+  if(seatOrder.length===1){
+    const botId='bot_1';
+    const botBack=BACKS.find(b=>b.id!==selBack.id)||BACKS[1];
+    seatOrder.push(botId);
+    meta[botId]={n:'Dators',c:botBack.col,b:botBack.cls,bot:true};
+  }
+
+  const deck=createShuffledDeck();
+  const trumpCard=deck[0];
+  const trumpSuit=SUITS.find(s=>s.id===trumpCard.suit);
+
+  const hands={};
+  seatOrder.forEach(id=>{
+    hands[id]=[];
+    for(let i=0;i<6;i++){
+      if(deck.length>0)hands[id].push(deck.pop());
+    }
+  });
+
+  // Nosakām pirmo uzbrucēju pēc mazākā trumpja
+  let firstAttacker=seatOrder[0];
+  let lowestTrump=999;
+  seatOrder.forEach(id=>{
+    const trumps=hands[id].filter(c=>c.suit===trumpSuit.id);
+    if(trumps.length>0){
+      const minV=Math.min(...trumps.map(c=>c.v));
+      if(minV<lowestTrump){
+        lowestTrump=minV;
+        firstAttacker=id;
+      }
+    }
+  });
+
+  const firstDefender=getNextActivePlayerId({seatOrder,hands,deck},firstAttacker);
+  const gameId='g_'+Date.now()+'_'+Math.random().toString(36).slice(2,6);
+
+  const newGame={
+    gameId,
+    status:'playing',
+    variant:selVariant,
+    diff:selDiff,
+    seatOrder,
+    meta,
+    deck,
+    trumpCard,
+    trumpSuit,
+    hands,
+    table:[],
+    discardCount:0,
+    attacker:firstAttacker,
+    defender:firstDefender,
+    defenderTaking:false,
+    passedThrowers:{}, // kurš no uzbrucējiem jau pateicis "Bīto"
+    finishOrder:[],    // secība, kādā spēlētāji iziet no spēles
+    loser:null,
+    lastMsg:`Spēle sākas! Mazākais trumpis (${trumpSuit.sym}) ir spēlētājam ${meta[firstAttacker].n}.`,
+    updatedAt:sNow()
+  };
+
+  commitGameState(newGame);
+}
+
+function commitGameState(nextState){
+  nextState.updatedAt=sNow();
+  if(R){
+    R.child('game').set(nextState).catch(err=>{
+      console.error(err);
+      toast('Kļūda saglabājot gājienu!');
+    });
+  }else{
+    onGameSnapshot(nextState);
+  }
+}
+
+function normalizeFirebaseGame(raw){
+  const g=Object.assign({},raw);
+  g.seatOrder=Array.isArray(g.seatOrder)?g.seatOrder:Object.values(g.seatOrder||{});
+  g.deck=Array.isArray(g.deck)?g.deck:Object.values(g.deck||{});
+  g.table=Array.isArray(g.table)?g.table:Object.values(g.table||{});
+  g.finishOrder=Array.isArray(g.finishOrder)?g.finishOrder:Object.values(g.finishOrder||{});
+  g.passedThrowers=g.passedThrowers||{};
+  g.meta=g.meta||{};
+  g.hands=g.hands||{};
+  g.seatOrder.forEach(id=>{
+    const h=g.hands[id];
+    g.hands[id]=Array.isArray(h)?h:Object.values(h||{});
+  });
+  return g;
+}
+
+function onGameSnapshot(raw){
+  const g=normalizeFirebaseGame(raw);
+  if(!g.seatOrder.includes(myId)){
+    // Ja lietotājs ienāca istabā, kur spēle jau notiek
+    if(g.status==='playing'){
+      toast('Šajā istabā jau notiek partija! Pagaidi tās beigas.');
+    }
+    return;
+  }
+
+  game=g;
+  selectedHandIdx=null;
+
+  if(g.status==='lobby'){
+    clearTimeout(botTimer);
+    showPanel('p-lobby');
+    renderLobby();
+    return;
+  }
+
+  if(g.status==='finished'){
+    clearTimeout(botTimer);
+    renderTableView();
+    recordGameStats(g);
+    showResultsPanel(g);
+    return;
+  }
+
+  // Aktīva spēle
+  showPanel('');
+  renderTableView();
+
+  // Ja gājiens pienācis datoram (tikai 1. spēlētājs vada botu)
+  if(g.seatOrder[0]===myId){
+    scheduleBotIfNeeded(g);
+  }
+}
+
+// ---------- SPĒLĒTĀJA DARBĪBAS ----------
+function handleHandCardClick(handIdx){
+  if(!game || game.status!=='playing')return;
+  const myHand=sortCards(game.hands[myId]||[],game.trumpSuit.id);
+  const card=myHand[handIdx];
+  if(!card)return;
+
+  const isDef=game.defender===myId;
+  const isAtk=game.attacker===myId;
+  const canAuxThrow=!isDef && !isAtk && (game.table||[]).length>0;
+
+  // 1. AIZSTĀVIS: Pārmetamais duraks vai sišana
+  if(isDef && !game.defenderTaking){
+    // Ja izvēlēts pārmetamais duraks un kārts der pārmešanai
+    if(canPassAttackCard(game,card)){
+      // Ja ar šo kārti var arī nosist, ļaujam pārmest tikai ja spēlētājs nav ieklikšķinājis mērķa kārtī
+      // Pārmetamajā durakā uzlikt tādu pašu vērtību vienmēr ir prioritāte, ja galds nav sākts sist
+      executePassAttack(card);
+      return;
+    }
+
+    const undef=getUndefendedPairs(game.table);
+    if(undef.length===0)return;
+
+    const beatablePairs=game.table
+      .map((p,i)=>({p,i}))
+      .filter(x=>!x.p.defense && canBeat(x.p.attack,card,game.trumpSuit.id));
+
+    if(beatablePairs.length===0){
+      toast(`Ar ${card.l}${card.sym} nevar nosist nevienu kārti!`);
+      return;
+    }
+    if(beatablePairs.length===1){
+      executeDefense(card,beatablePairs[0].i);
+      return;
+    }
+
+    // Ja var nosist vairākas dažādas kārtis uz galda, ļaujam izvēlēties mērķi
+    selectedHandIdx=(selectedHandIdx===handIdx)?null:handIdx;
+    renderTableView();
+    if(selectedHandIdx!==null){
+      toast('Klikšķini uz tās galda kārts, kuru vēlies nosist!');
+    }
+    return;
+  }
+
+  // 2. UZBRUCĒJS VAI PIEMETĒJS
+  if(isAtk || canAuxThrow){
+    if(!canThrowInCard(game,card)){
+      toast('Šo kārti šobrīd nevar uzlikt!');
+      return;
+    }
+    executeAttackOrThrow(card);
+  }
+}
+
+function handleTableSlotClick(slotIdx){
+  if(!game || game.status!=='playing')return;
+  if(game.defender!==myId || game.defenderTaking)return;
+  if(selectedHandIdx===null)return;
+
+  const myHand=sortCards(game.hands[myId]||[],game.trumpSuit.id);
+  const card=myHand[selectedHandIdx];
+  const pair=game.table[slotIdx];
+  if(!card || !pair || pair.defense)return;
+
+  if(canBeat(pair.attack,card,game.trumpSuit.id)){
+    executeDefense(card,slotIdx);
+  }else{
+    toast('Šo kārti ar izvēlēto kārti nosist nevar!');
+  }
+}
+
+function removeCardFromHand(hand,cardId){
+  const idx=hand.findIndex(c=>c.id===cardId);
+  if(idx!==-1)hand.splice(idx,1);
+}
+
+function executeAttackOrThrow(card,actorId=myId){
+  const g=JSON.parse(JSON.stringify(game));
+  removeCardFromHand(g.hands[actorId],card.id);
+  g.table.push({attack:card,defense:null});
+  g.passedThrowers={}; // jauna kārts uz galda — pārējiem atkal jāapstiprina "Bīto"
+  g.lastMsg=`${g.meta[actorId].n} uzlika ${card.l}${card.sym}`;
+
+  if(checkAndApplyFinish(g))return;
+  commitGameState(g);
+}
+
+function executeDefense(card,slotIdx,actorId=myId){
+  const g=JSON.parse(JSON.stringify(game));
+  removeCardFromHand(g.hands[actorId],card.id);
+  g.table[slotIdx].defense=card;
+  g.passedThrowers={};
+  g.lastMsg=`${g.meta[actorId].n} nosita ar ${card.l}${card.sym}`;
+
+  if(checkAndApplyFinish(g))return;
+  commitGameState(g);
+}
+
+function executePassAttack(card,actorId=myId){
+  const g=JSON.parse(JSON.stringify(game));
+  removeCardFromHand(g.hands[actorId],card.id);
+  g.table.push({attack:card,defense:null});
+
+  const oldDef=g.defender;
+  const newDef=getNextActivePlayerId(g,oldDef);
+  g.attacker=oldDef;
+  g.defender=newDef;
+  g.defenderTaking=false;
+  g.passedThrowers={};
+  g.lastMsg=`${g.meta[actorId].n} pārmeta ar ${card.l}${card.sym} uz ${g.meta[newDef].n}!`;
+
+  if(checkAndApplyFinish(g))return;
+  commitGameState(g);
+}
+
+function handleActionBito(actorId=myId){
+  if(!game || game.status!=='playing')return;
+  const g=JSON.parse(JSON.stringify(game));
+  g.passedThrowers[actorId]=true;
+
+  // Pārbaudām, vai visi aktīvie uzbrucēji (visi, kas nav aizstāvis un kam ir kārtis) pateikuši "Bīto"
+  const activeThrowers=g.seatOrder.filter(id=>id!==g.defender && (g.hands[id]||[]).length>0);
+  const allPassed=activeThrowers.every(id=>g.passedThrowers[id]);
+
+  if(allPassed || g.table.length>=6 || (g.hands[g.defender]||[]).length===0){
+    finishCurrentTrick(g);
+  }else{
+    g.lastMsg=`${g.meta[actorId].n} teica «Bīto». Gaida pārējos...`;
+    commitGameState(g);
+  }
+}
+
+function handleActionTake(actorId=myId){
+  if(!game || game.status!=='playing')return;
+  if(game.defender!==actorId)return;
+
+  const g=JSON.parse(JSON.stringify(game));
+  g.defenderTaking=true;
+  g.passedThrowers={};
+  g.lastMsg=`${g.meta[actorId].n} ņem kārtis! Uzbrucēji var vēl piemest.`;
+
+  // Ja neviens uzbrucējs fiziski nevar vairs piemest, pabeidzam gājienu uzreiz
+  const canAnyoneThrow=g.seatOrder.some(id=>{
+    if(id===g.defender)return false;
+    return (g.hands[id]||[]).some(c=>canThrowInCard(g,c));
+  });
+
+  if(!canAnyoneThrow){
+    finishCurrentTrick(g);
+  }else{
+    commitGameState(g);
+  }
+}
+
+function finishCurrentTrick(g){
+  const tookCards=!!g.defenderTaking;
+  const oldAttacker=g.attacker;
+  const oldDefender=g.defender;
+
+  if(tookCards){
+    // Aizstāvis savāc visas kārtis no galda
+    g.table.forEach(p=>{
+      if(p.attack)g.hands[oldDefender].push(p.attack);
+      if(p.defense)g.hands[oldDefender].push(p.defense);
+    });
+  }else{
+    // Kārtis aiziet uz bīto
+    g.discardCount+=(g.table.length*2);
+  }
+
+  g.table=[];
+  g.defenderTaking=false;
+  g.passedThrowers={};
+
+  // Kāršu papildināšana līdz 6: pirmais ņem uzbrucējs, tad pārējie, pēdējais — aizstāvis
+  const drawOrder=[];
+  const len=g.seatOrder.length;
+  const startIdx=g.seatOrder.indexOf(oldAttacker);
+  for(let i=0;i<len;i++){
+    const pid=g.seatOrder[(startIdx+i)%len];
+    if(pid!==oldDefender)drawOrder.push(pid);
+  }
+  drawOrder.push(oldDefender);
+
+  drawOrder.forEach(pid=>{
+    while((g.hands[pid]||[]).length<6 && g.deck.length>0){
+      g.hands[pid].push(g.deck.pop());
+    }
+  });
+
+  if(checkAndApplyFinish(g))return;
+
+  // Nākamā gājiena lomu sadale
+  if(tookCards){
+    // Ja aizstāvis paņēma kārtis, viņš izlaiž gājienu — uzbrūk nākamais pēc aizstāvja
+    g.attacker=getNextActivePlayerId(g,oldDefender);
+    g.defender=getNextActivePlayerId(g,g.attacker);
+    g.lastMsg=`${g.meta[oldDefender].n} paņēma kārtis. Tagad uzbrūk ${g.meta[g.attacker].n}.`;
+  }else{
+    // Ja nosita — bijušais aizstāvis (vai nākamais aktīvais) kļūst par uzbrucēju
+    const nextAtk=(g.hands[oldDefender]||[]).length>0
+      ?oldDefender
+      :getNextActivePlayerId(g,oldDefender);
+    g.attacker=nextAtk;
+    g.defender=getNextActivePlayerId(g,nextAtk);
+    g.lastMsg=`Bīto! Tagad uzbrūk ${g.meta[g.attacker].n}.`;
+  }
+
+  commitGameState(g);
+}
+
+function checkAndApplyFinish(g){
+  if((g.deck||[]).length>0)return false;
+
+  // Pierakstām tos, kam beigušās kārtis
+  g.seatOrder.forEach(id=>{
+    if((g.hands[id]||[]).length===0 && !g.finishOrder.includes(id)){
+      // Ja spēlētājs bija aizstāvis un uz galda vēl ir nenosistas kārtis, viņš vēl nav izgājis
+      if(id===g.defender && getUndefendedPairs(g.table).length>0)return;
+      g.finishOrder.push(id);
+    }
+  });
+
+  const stillWithCards=g.seatOrder.filter(id=>(g.hands[id]||[]).length>0);
+  if(stillWithCards.length<=1){
+    g.status='finished';
+    g.loser=stillWithCards.length===1?stillWithCards[0]:null;
+    g.lastMsg=g.loser
+      ?`Spēle beigusies! «Durakos» palika ${g.meta[g.loser].n}.`
+      :'Spēle beigusies neizšķirti!';
+    commitGameState(g);
+    return true;
+  }
+  return false;
+}
+
+// ---------- DATORA (AI) LOĢIKA ----------
+function scheduleBotIfNeeded(g){
+  clearTimeout(botTimer);
+  const botId=g.seatOrder.find(id=>g.meta[id]&&g.meta[id].bot);
+  if(!botId || g.status!=='playing')return;
+
+  const isBotDef=g.defender===botId;
+  const isBotAtk=g.attacker===botId;
+  const undef=getUndefendedPairs(g.table);
+
+  // 1. Bots aizstāvas
+  if(isBotDef && undef.length>0 && !g.defenderTaking){
+    botTimer=setTimeout(()=>runBotDefense(g,botId),850);
+    return;
+  }
+
+  // 2. Bots uzbrūk (tukšs galds)
+  if(isBotAtk && g.table.length===0){
+    botTimer=setTimeout(()=>runBotAttack(g,botId),900);
+    return;
+  }
+
+  // 3. Bots piemet kārtis vai saka "Bīto" (kad visas nosistas vai aizstāvis ņem)
+  if(!isBotDef && g.table.length>0 && (undef.length===0 || g.defenderTaking) && !g.passedThrowers[botId]){
+    botTimer=setTimeout(()=>runBotThrowOrPass(g,botId),850);
+  }
+}
+
+function runBotAttack(g,botId){
+  const hand=g.hands[botId]||[];
+  if(hand.length===0)return;
+  const trumpId=g.trumpSuit.id;
+  const nonTrumps=hand.filter(c=>!isTrump(c,trumpId)).sort((a,b)=>a.v-b.v);
+  const trumps=hand.filter(c=>isTrump(c,trumpId)).sort((a,b)=>a.v-b.v);
+  const chosen=nonTrumps.length>0?nonTrumps[0]:trumps[0];
+  executeAttackOrThrow(chosen,botId);
+}
+
+function runBotDefense(g,botId){
+  const hand=g.hands[botId]||[];
+  const trumpId=g.trumpSuit.id;
+  const undef=getUndefendedPairs(g.table);
+  if(undef.length===0)return;
+
+  // Pārbaudām pārmetamo duraku
+  if(g.variant==='pass'){
+    const passCard=hand.find(c=>canPassAttackCard(g,c));
+    if(passCard){
+      executePassAttack(passCard,botId);
+      return;
+    }
+  }
+
+  const targetPair=undef[0];
+  const slotIdx=g.table.findIndex(p=>!p.defense);
+  const candidates=hand
+    .filter(c=>canBeat(targetPair.attack,c,trumpId))
+    .sort((a,b)=>{
+      const at=isTrump(a,trumpId)?100:0;
+      const bt=isTrump(b,trumpId)?100:0;
+      return (a.v+at)-(b.v+bt);
+    });
+
+  if(candidates.length===0){
+    handleActionTake(botId);
+    return;
+  }
+
+  const bestCard=candidates[0];
+  const earlyGame=(g.deck||[]).length>10;
+  // Grūtākos līmeņos bots sākumā netērē augstos trumpjus uz mazām kārtīm
+  if(g.diff!=='easy' && earlyGame && isTrump(bestCard,trumpId) && bestCard.v>=13 && !isTrump(targetPair.attack,trumpId) && g.table.length<=2){
+    handleActionTake(botId);
+    return;
+  }
+
+  executeDefense(bestCard,slotIdx,botId);
+}
+
+function runBotThrowOrPass(g,botId){
+  const hand=g.hands[botId]||[];
+  const trumpId=g.trumpSuit.id;
+  const earlyGame=(g.deck||[]).length>6;
+
+  const valid=hand.filter(c=>{
+    if(!canThrowInCard(g,c))return false;
+    if(g.diff!=='easy' && earlyGame && isTrump(c,trumpId) && c.v>=11)return false;
+    return true;
+  }).sort((a,b)=>(a.v+(isTrump(a,trumpId)?50:0))-(b.v+(isTrump(b,trumpId)?50:0)));
+
+  if(valid.length>0){
+    executeAttackOrThrow(valid[0],botId);
+  }else{
+    handleActionBito(botId);
+  }
+}
+
+// ---------- SPĒLES GALDA RENDERĒŠANA ----------
+function createCardElement(card,trumpSuitId,extraClass=''){
+  const el=document.createElement('div');
+  const redCls=card.red?'red':'';
+  const trumpCls=isTrump(card,trumpSuitId)?'trump-card':'';
+  el.className=`card ${redCls} ${trumpCls} ${extraClass}`.trim();
+  el.innerHTML=`
+    <div class="c-corner"><span>${card.l}</span><span>${card.sym}</span></div>
+    <div class="c-mid">${card.sym}</div>
+    <div class="c-corner bot"><span>${card.l}</span><span>${card.sym}</span></div>
+  `;
+  return el;
+}
+
+function renderTableView(){
+  if(!game)return;
+  const g=game;
+  const trumpId=g.trumpSuit.id;
+
+  // Augšējā josla
+  $('hdr-variant').textContent=g.variant==='pass'?'Pārmetamais':'Klasiskais';
+  $('hdr-room').textContent=`Istaba: ${roomName}`;
+  $('hdr-trump').textContent=`Trumpis: ${g.trumpSuit.sym} ${g.trumpSuit.name}`;
+
+  // Pretinieki augšā
+  const oppRow=$('opponents-row');
+  oppRow.innerHTML='';
+  g.seatOrder.forEach(id=>{
+    if(id===myId)return;
+    const info=g.meta[id]||{n:'Spēlētājs',c:'#2a9df4',b:'back-blue'};
+    const cnt=(g.hands[id]||[]).length;
+    const isTurn=(g.defender===id && getUndefendedPairs(g.table).length>0 && !g.defenderTaking) ||
+                 (g.attacker===id && g.table.length===0);
+
+    let roleTxt='';
+    if(cnt===0 && (g.deck||[]).length===0)roleTxt='Izgāja ✓';
+    else if(g.defender===id)roleTxt=g.defenderTaking?'Ņem kārtis':'Aizstāvas';
+    else if(g.attacker===id)roleTxt='Uzbrūk';
+
+    const box=document.createElement('div');
+    box.className=`opp-box ${isTurn?'active-turn':''} ${cnt===0&&(g.deck||[]).length===0?'out-player':''}`;
+
+    let backsHtml='';
+    const showCnt=Math.min(cnt,10);
+    for(let i=0;i<showCnt;i++){
+      backsHtml+=`<div class="mini-back card-back ${esc(info.b||'back-blue')}"></div>`;
+    }
+
+    box.innerHTML=`
+      <div class="opp-head">
+        <i style="background:${esc(info.c)}"></i>
+        <span>${esc(info.n)} (${cnt})</span>
+        ${roleTxt?`<span class="opp-role">${roleTxt}</span>`:''}
+      </div>
+      <div class="opp-cards">${backsHtml||'<span style="font-size:11px;opacity:.5">Nav kāršu</span>'}</div>
+    `;
+    oppRow.appendChild(box);
+  });
+
+  // Kava un trumpis
+  const deckLen=(g.deck||[]).length;
+  const trumpUnder=$('trump-under');
+  const deckTop=$('deck-top');
+  const emptyMark=$('trump-empty-mark');
+
+  deckTop.className=`card card-back ${selBack.cls}`;
+  if(deckLen>0){
+    emptyMark.style.display='none';
+    trumpUnder.style.display='block';
+    trumpUnder.innerHTML='';
+    trumpUnder.appendChild(createCardElement(g.trumpCard,trumpId));
+    if(deckLen>1){
+      deckTop.style.display='flex';
+      $('deck-cnt').textContent=deckLen;
+    }else{
+      deckTop.style.display='none';
+    }
+  }else{
+    deckTop.style.display='none';
+    trumpUnder.style.display='none';
+    emptyMark.style.display='flex';
+    emptyMark.textContent=g.trumpSuit.sym;
+    emptyMark.style.color=g.trumpSuit.red?'#f87171':'#f8fafc';
+  }
+
+  // Bīto
+  $('discard-box').textContent=`${g.discardCount||0}\nkārtis`;
+
+  // Statusa josla
+  const isDef=g.defender===myId;
+  const isAtk=g.attacker===myId;
+  const undef=getUndefendedPairs(g.table);
+  let statusMsg=g.lastMsg||'';
+
+  if(g.status==='playing'){
+    if(isDef){
+      if(g.defenderTaking){
+        statusMsg='Tu ņem kārtis. Pagaidi, kamēr uzbrucēji pabeidz piemest...';
+      }else if(undef.length>0){
+        statusMsg=g.variant==='pass'
+          ?`Pretinieks uzbrūk: atsit kārtis vai pārmet! (Jānosit: ${undef.length})`
+          :`Pretinieks uzbrūk: atsit kārtis! (Jānosit: ${undef.length})`;
+      }else{
+        statusMsg='Visas kārtis nosistas! Gaida «Bīto» vai piemešanu...';
+      }
+    }else if(isAtk){
+      if(g.table.length===0){
+        statusMsg='Tavs gājiens: uzbrūc!';
+      }else if(undef.length>0 && !g.defenderTaking){
+        statusMsg=`${g.meta[g.defender].n} aizstāvas...`;
+      }else{
+        statusMsg='Piemet kārtis vai spied Bīto';
+      }
+    }else{
+      if(g.table.length>0 && (undef.length===0 || g.defenderTaking)){
+        statusMsg='Piemet kārtis vai spied Bīto';
+      }else{
+        statusMsg=`Uzbrūk ${g.meta[g.attacker].n} → aizstāvas ${g.meta[g.defender].n}`;
+      }
+    }
+  }
+  $('status-pill').textContent=statusMsg;
+
+  // Kārtis uz galda
+  const tableEl=$('table-cards');
+  tableEl.innerHTML='';
+  if(g.table.length===0){
+    tableEl.innerHTML='<span style="font-size:13px;opacity:.4">Galds ir tukšs</span>';
+  }else{
+    g.table.forEach((pair,idx)=>{
+      const slot=document.createElement('div');
+      const canTarget=isDef && !g.defenderTaking && selectedHandIdx!==null && !pair.defense;
+      slot.className=`pair-slot ${canTarget?'targetable':''}`;
+      slot.appendChild(createCardElement(pair.attack,trumpId,'atk-c'));
+      if(pair.defense){
+        slot.appendChild(createCardElement(pair.defense,trumpId,'def-c'));
+      }
+      slot.addEventListener('click',()=>handleTableSlotClick(idx));
+      tableEl.appendChild(slot);
+    });
+  }
+
+  // Darbību pogas ("Bīto" / "Paņemt kārtis")
+  const actBar=$('action-bar');
+  actBar.innerHTML='';
+  if(g.status==='playing'){
+    // Poga "Paņemt kārtis" aizstāvim
+    if(isDef && !g.defenderTaking && undef.length>0){
+      const btnTake=document.createElement('button');
+      btnTake.className='act-btn take';
+      btnTake.textContent='Paņemt kārtis';
+      btnTake.addEventListener('click',()=>handleActionTake(myId));
+      actBar.appendChild(btnTake);
+    }
+
+    // Poga "Bīto" uzbrucējam (un citiem piemetējiem, kad galds nosists vai aizstāvis ņem)
+    const canPressBito=!isDef &&
+      g.table.length>0 &&
+      (undef.length===0 || g.defenderTaking) &&
+      !g.passedThrowers[myId];
+
+    if(canPressBito){
+      const btnBito=document.createElement('button');
+      btnBito.className='act-btn bito';
+      btnBito.textContent='Bīto';
+      btnBito.addEventListener('click',()=>handleActionBito(myId));
+      actBar.appendChild(btnBito);
+    }
+  }
+
+  // Spēlētāja roka apakšā
+  const myHand=sortCards(g.hands[myId]||[],trumpId);
+  $('my-badge').textContent=`${myName} — Tavas kārtis (${myHand.length})`;
+  const rolePill=$('my-role-pill');
+  if(g.status==='playing'){
+    rolePill.style.display='inline-block';
+    if(myHand.length===0 && deckLen===0){
+      rolePill.textContent='Izgāji no spēles ✓';
+    }else if(isDef){
+      rolePill.textContent='Aizstāvis';
+    }else if(isAtk){
+      rolePill.textContent='Uzbrucējs';
+    }else{
+      rolePill.textContent='Piemetējs';
+    }
+  }else{
+    rolePill.style.display='none';
+  }
+
+  const fan=$('hand-fan');
+  fan.innerHTML='';
+  myHand.forEach((card,idx)=>{
+    let playable=false;
+    if(g.status==='playing'){
+      if(isDef && !g.defenderTaking){
+        const canBeatAny=undef.some(p=>canBeat(p.attack,card,trumpId));
+        const canPass=canPassAttackCard(g,card);
+        playable=canBeatAny || canPass;
+      }else if(isAtk || (!isDef && g.table.length>0)){
+        playable=canThrowInCard(g,card);
+      }
+    }
+
+    const extra=`${playable?'playable':'dimmed'} ${selectedHandIdx===idx?'selected':''}`;
+    const cEl=createCardElement(card,trumpId,extra);
+    cEl.addEventListener('click',()=>handleHandCardClick(idx));
+    fan.appendChild(cEl);
+  });
+}
+
+// ---------- REZULTĀTU LOGS UN STATISTIKA ----------
+function recordGameStats(g){
+  if(!g.gameId || resultRecordedForGameId===g.gameId)return;
+  resultRecordedForGameId=g.gameId;
+  gamesCount++;
+  if(g.loser && g.loser!==myId){
+    winsCount++;
+  }
+  ls.s('dur_games',String(gamesCount));
+  ls.s('dur_wins',String(winsCount));
+}
+
+function showResultsPanel(g){
+  const rows=[];
+  // Pirmie — tie, kas izgāja secībā
+  (g.finishOrder||[]).forEach(id=>{
+    if(g.meta[id])rows.push({id,name:g.meta[id].n,col:g.meta[id].c,status:'Izgāja'});
+  });
+  // Pēc tam — zaudētājs (Duraks)
+  if(g.loser && g.meta[g.loser]){
+    rows.push({id:g.loser,name:g.meta[g.loser].n,col:g.meta[g.loser].c,status:'DURAKS 🃏'});
+  }
+  // Ja kāds vēl palika sarakstā
+  g.seatOrder.forEach(id=>{
+    if(!rows.some(r=>r.id===id) && g.meta[id]){
+      rows.push({id,name:g.meta[id].n,col:g.meta[id].c,status:'—'});
+    }
+  });
+
+  $('res-title').textContent=g.loser===myId
+    ?'Tu paliki durakos!'
+    :(g.loser?'Uzvara!':'Neizšķirts!');
+
+  $('rs').innerHTML=rows.map((r,i)=>
+    `<li><span><i style="background:${esc(r.col)}"></i>${i+1}. ${esc(r.name)}${r.id===myId?' (tu)':''}</span><span>${r.status}</span></li>`
+  ).join('');
+
+  const loserName=g.loser&&g.meta[g.loser]?g.meta[g.loser].n:'Neviens';
+  $('rst2').innerHTML=
+    `Variants: <b>${g.variant==='pass'?'Pārmetamais duraks':'Klasiskais (uzmetamais)'}</b><br>`+
+    `Zaudētājs (Duraks): <b>${esc(loserName)}</b><br>`+
+    `Tavas uzvaras kopā: <b>${winsCount} / ${gamesCount}</b>`;
+
+  showPanel('p-res');
+}
+
+// ---------- NOTIKUMU PIESAISTE ----------
+$('jn').addEventListener('click',joinRoom);
+$('rm').addEventListener('keydown',e=>{if(e.key==='Enter')joinRoom()});
+$('nm').addEventListener('keydown',e=>{if(e.key==='Enter')joinRoom()});
+
+$('st').addEventListener('click',startGame);
+$('chg').addEventListener('click',()=>{
+  leaveRoom();
+  showPanel('p-join');
+});
+
+$('again').addEventListener('click',()=>{
+  if(R){
+    R.child('game').set({status:'lobby',updatedAt:sNow()}).catch(()=>startGame());
+  }else{
+    startGame();
+  }
+});
+
+$('rmenu').addEventListener('click',()=>{
+  leaveRoom();
+  showPanel('p-join');
+});
+
+$('btn-menu').addEventListener('click',()=>{
+  leaveRoom();
+  showPanel('p-join');
+});
+
+$('btn-sort').addEventListener('click',()=>{
+  sortBySuitOnly=!sortBySuitOnly;
+  renderTableView();
+  toast(sortBySuitOnly?'Sakārtots pēc mastiem':'Sakārtots ar trumpjiem labajā pusē',1500);
+});
+
+$('btn-rules').addEventListener('click',()=>{
+  const openPn=document.querySelector('.pn.on');
+  prevPanelBeforeRules=($('ov').style.display!=='none' && openPn)?openPn.id:'';
+  showPanel('p-rules');
+});
+
+$('cls-rules').addEventListener('click',()=>{
+  showPanel(prevPanelBeforeRules);
+});
+})();
+</script>
+</body>
+</html>
